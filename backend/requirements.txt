@@ -1,0 +1,22 @@
+# Web framework
+fastapi
+uvicorn[standard]
+
+# MongoDB
+pymongo
+
+# Environment variables
+python-dotenv
+
+# HTTP requests (for OpenRouter API)
+requests
+
+# Data validation
+pydantic
+
+# Property-based testing
+hypothesis
+
+# Testing
+pytest
+pytest-asyncio
