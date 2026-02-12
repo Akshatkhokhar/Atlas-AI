@@ -1,6 +1,6 @@
 # app/main.py
-from typing import List
-from fastapi import FastAPI, HTTPException
+from typing import List, Optional
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError, BaseModel
 from app.db.mongo import users_col
@@ -9,6 +9,7 @@ from app.models.conflict_resolution import ConflictResolutionRequest, ConflictRe
 from app.models.storage import StorageRequest, StorageResponse
 from app.models.retrieval import RetrievalRequest, RetrievalResponse
 from app.models.response_generation import ResponseGenerationRequest, ResponseGenerationResponse
+from app.models.user import UserCreate, UserLogin, TokenResponse, UserResponse
 from app.clients.llm_client import LLMClient, LLMAPIError
 from app.services.memory_extraction import MemoryExtractionService
 from app.services.conflict_resolution import ConflictResolutionService
@@ -16,6 +17,9 @@ from app.services.storage import StorageService
 from app.services.retrieval import MemoryRetrievalService
 from app.services.response_generation import ResponseGenerationService
 from app.services.mock_response import MockResponseService
+from app.services.auth import AuthService
+from app.middleware.auth import get_current_user
+from app.middleware.optional_auth import get_current_user_optional
 from app.config import config
 from app.utils.logger import setup_logger
 
@@ -95,6 +99,207 @@ def health_check():
     except Exception as e:
         logger.error(f"Database health check failed: {str(e)}")
         raise HTTPException(status_code=503, detail=f"Database connection failed: {str(e)}")
+
+
+# ============================================================================
+# AUTHENTICATION ENDPOINTS
+# ============================================================================
+
+@app.post("/auth/register", response_model=TokenResponse)
+async def register(user_data: UserCreate):
+    """
+    Register a new user.
+    
+    Request Body:
+        {
+            "email": "user@example.com",
+            "password": "securepassword",
+            "full_name": "John Doe"
+        }
+    
+    Response:
+        {
+            "access_token": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+            "token_type": "bearer",
+            "user": {
+                "id": "user_123",
+                "email": "user@example.com",
+                "full_name": "John Doe",
+                "created_at": "2024-01-01T12:00:00"
+            }
+        }
+    """
+    try:
+        # Register user
+        user = AuthService.register_user(user_data)
+        
+        # Create access token
+        access_token = AuthService.create_access_token(user.id, user.email)
+        
+        logger.info(f"User registered successfully: {user.email}")
+        
+        return TokenResponse(
+            access_token=access_token,
+            user=user
+        )
+        
+    except ValueError as e:
+        logger.warning(f"Registration failed: {str(e)}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Registration error: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Registration failed")
+
+
+@app.post("/auth/login", response_model=TokenResponse)
+async def login(credentials: UserLogin):
+    """
+    Login with email and password.
+    
+    Request Body:
+        {
+            "email": "user@example.com",
+            "password": "securepassword"
+        }
+    
+    Response:
+        {
+            "access_token": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+            "token_type": "bearer",
+            "user": {
+                "id": "user_123",
+                "email": "user@example.com",
+                "full_name": "John Doe",
+                "created_at": "2024-01-01T12:00:00"
+            }
+        }
+    """
+    try:
+        # Authenticate user
+        user = AuthService.authenticate_user(credentials.email, credentials.password)
+        
+        if not user:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid email or password"
+            )
+        
+        # Create access token
+        access_token = AuthService.create_access_token(user.id, user.email)
+        
+        logger.info(f"User logged in successfully: {user.email}")
+        
+        return TokenResponse(
+            access_token=access_token,
+            user=user
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Login error: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Login failed")
+
+
+@app.get("/auth/me", response_model=UserResponse)
+async def get_current_user_info(user: UserResponse = Depends(get_current_user)):
+    """
+    Get current authenticated user information.
+    
+    Requires: Bearer token in Authorization header
+    
+    Response:
+        {
+            "id": "user_123",
+            "email": "user@example.com",
+            "full_name": "John Doe",
+            "created_at": "2024-01-01T12:00:00"
+        }
+    """
+    return user
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: Optional[str] = None
+    current_password: Optional[str] = None
+    new_password: Optional[str] = None
+
+
+@app.put("/auth/profile", response_model=UserResponse)
+async def update_profile(
+    request: UpdateProfileRequest,
+    user: UserResponse = Depends(get_current_user)
+):
+    """
+    Update user profile information.
+    
+    Request Body:
+        {
+            "full_name": "New Name",
+            "current_password": "oldpass",  // Required if changing password
+            "new_password": "newpass"
+        }
+    
+    Response:
+        {
+            "id": "user_123",
+            "email": "user@example.com",
+            "full_name": "New Name",
+            "created_at": "2024-01-01T12:00:00"
+        }
+    """
+    try:
+        from app.db.mongo import users_col
+        from datetime import datetime
+        
+        update_data = {}
+        
+        # Update full name if provided
+        if request.full_name is not None:
+            update_data["full_name"] = request.full_name
+        
+        # Update password if provided
+        if request.new_password:
+            if not request.current_password:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Current password is required to change password"
+                )
+            
+            # Verify current password
+            user_doc = users_col.find_one({"_id": user.id})
+            if not user_doc:
+                raise HTTPException(status_code=404, detail="User not found")
+            
+            if not AuthService.verify_password(request.current_password, user_doc["password_hash"]):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Current password is incorrect"
+                )
+            
+            # Hash new password
+            update_data["password_hash"] = AuthService.hash_password(request.new_password)
+        
+        # Update user in database
+        if update_data:
+            update_data["updated_at"] = datetime.utcnow()
+            users_col.update_one(
+                {"_id": user.id},
+                {"$set": update_data}
+            )
+        
+        # Get updated user
+        updated_user = AuthService.get_user_by_id(user.id)
+        
+        logger.info(f"Profile updated for user: {user.email}")
+        
+        return updated_user
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Profile update error: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update profile")
 
 
 @app.get("/health/llm")
@@ -458,12 +663,9 @@ async def generate_response(request: ResponseGenerationRequest):
 
 
 @app.get("/memory/active")
-async def get_active_memories(user_id: str = "demo_user"):
+async def get_active_memories(user: Optional[UserResponse] = Depends(get_current_user_optional)):
     """
-    Get all active memories for the current user.
-    
-    Query Parameters:
-        user_id: User identifier (default: "demo_user")
+    Get all active memories for the user (authenticated or demo_user).
     
     Response:
         {
@@ -482,6 +684,7 @@ async def get_active_memories(user_id: str = "demo_user"):
         }
     """
     try:
+        user_id = user.id if user else "demo_user"
         logger.info(f"Received request for active memories (user_id: {user_id})")
         
         # Query MongoDB for active memories
@@ -519,14 +722,15 @@ async def get_active_memories(user_id: str = "demo_user"):
 
 class ChatRequest(BaseModel):
     message: str
-    user_id: str = "demo_user"
     conversation_history: List[dict] = []
 
 
 @app.post("/chat")
-async def chat(request: ChatRequest):
+async def chat(request: ChatRequest, user: Optional[UserResponse] = Depends(get_current_user_optional)):
     """
-    Complete chat endpoint that runs all 5 phases (optimized for speed):
+    Complete chat endpoint that runs all 5 phases (optimized for speed).
+    Supports both authenticated and anonymous users.
+    
     1. Extract memories from message (parallel with retrieval)
     2. Resolve conflicts with existing memories (only if needed)
     3. Store new/updated memories (only if needed)
@@ -536,7 +740,6 @@ async def chat(request: ChatRequest):
     Request Body:
         {
             "message": "My name is Akshat",
-            "user_id": "demo_user",
             "conversation_history": []
         }
     
@@ -554,7 +757,7 @@ async def chat(request: ChatRequest):
         import asyncio
         
         message = request.message
-        user_id = request.user_id
+        user_id = user.id if user else "demo_user"  # Use authenticated user or demo_user
         conversation_history = request.conversation_history
         
         logger.info(f"Chat request from user {user_id}: {message[:100]}...")
@@ -778,12 +981,9 @@ async def get_active_memories_old():
 
 
 @app.get("/conversation/history")
-async def get_conversation_history(user_id: str = "demo_user"):
+async def get_conversation_history(user: Optional[UserResponse] = Depends(get_current_user_optional)):
     """
-    Get conversation history for a user from the database.
-    
-    Query Parameters:
-        user_id: User identifier (default: "demo_user")
+    Get conversation history for user (authenticated or demo_user) from the database.
     
     Response:
         {
@@ -807,6 +1007,7 @@ async def get_conversation_history(user_id: str = "demo_user"):
     try:
         from app.db.mongo import conversations_col, turns_col
         
+        user_id = user.id if user else "demo_user"
         logger.info(f"Fetching conversation history for user: {user_id}")
         
         # Get conversation
@@ -848,3 +1049,49 @@ async def get_conversation_history(user_id: str = "demo_user"):
     except Exception as e:
         logger.error(f"Error fetching conversation history: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to fetch conversation history: {str(e)}")
+
+@app.delete("/conversation/delete")
+async def delete_conversation(user: Optional[UserResponse] = Depends(get_current_user_optional)):
+    """
+    Delete all conversation history for user (authenticated or demo_user).
+    
+    Response:
+        {
+            "success": true,
+            "message": "Conversation deleted"
+        }
+    """
+    try:
+        from app.db.mongo import conversations_col, turns_col
+        
+        user_id = user.id if user else "demo_user"
+        logger.info(f"Deleting conversation for user: {user_id}")
+        
+        # Get conversation
+        conversation = conversations_col.find_one({"user_id": user_id})
+        
+        if conversation:
+            conversation_id = str(conversation["_id"])
+            
+            # Delete all turns
+            turns_result = turns_col.delete_many({"conversation_id": conversation_id})
+            logger.info(f"Deleted {turns_result.deleted_count} turns")
+            
+            # Delete conversation
+            conversations_col.delete_one({"_id": conversation_id})
+            logger.info(f"Deleted conversation: {conversation_id}")
+            
+            return {
+                "success": True,
+                "message": f"Deleted conversation with {turns_result.deleted_count} messages"
+            }
+        else:
+            logger.info(f"No conversation found for user: {user.id}")
+            return {
+                "success": True,
+                "message": "No conversation to delete"
+            }
+        
+    except Exception as e:
+        logger.error(f"Error deleting conversation: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to delete conversation: {str(e)}")

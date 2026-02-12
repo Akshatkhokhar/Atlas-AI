@@ -22,7 +22,25 @@ export default function Layout() {
         console.log('[Layout] Loading conversation history from database...')
         setIsLoadingHistory(true)
         
-        const response = await fetch('http://localhost:8000/conversation/history?user_id=demo_user')
+        const token = localStorage.getItem('atlas-token')
+        if (!token) {
+          console.log('[Layout] No token found, showing landing page')
+          setIsLoadingHistory(false)
+          return
+        }
+        
+        const response = await fetch('http://localhost:8000/conversation/history', {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
+        
+        if (!response.ok) {
+          console.error('[Layout] Failed to load history:', response.status)
+          setIsLoadingHistory(false)
+          return
+        }
+        
         const data = await response.json()
         
         console.log('[Layout] History data:', data)
@@ -54,12 +72,22 @@ export default function Layout() {
           }
           
           setChats([chat])
-          setCurrentChatId(chatId)
-          setShowLanding(false)
           
-          console.log('[Layout] Loaded chat with', messages.length, 'messages')
+          // Check if user was in an active conversation (localStorage)
+          const wasInConversation = localStorage.getItem('atlas_active_conversation') === 'true'
+          
+          if (wasInConversation) {
+            // User was chatting, restore the conversation
+            setCurrentChatId(chatId)
+            setShowLanding(false)
+            console.log('[Layout] Restored active conversation')
+          } else {
+            // First time or user closed tab, show landing page
+            console.log('[Layout] Showing landing page (no active conversation)')
+          }
         } else {
           console.log('[Layout] No history found, showing landing page')
+          localStorage.removeItem('atlas_active_conversation')
         }
         
         // Also load memories
@@ -80,6 +108,7 @@ export default function Layout() {
 
   const handleStartChat = async (initialMessage) => {
     setShowLanding(false)
+    localStorage.setItem('atlas_active_conversation', 'true') // Mark as active
     
     // Create new chat with messages array
     const newChatId = Date.now()
@@ -104,10 +133,12 @@ export default function Layout() {
     try {
       const response = await fetch('http://localhost:8000/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('atlas-token')}`
+        },
         body: JSON.stringify({
           message: initialMessage,
-          user_id: 'demo_user',
           conversation_history: []
         })
       })
@@ -136,6 +167,7 @@ export default function Layout() {
 
   const handleNewChat = () => {
     // Save current chat before creating new one (already saved in state)
+    localStorage.setItem('atlas_active_conversation', 'true') // Mark as active
     
     const newChatId = Date.now()
     const newChat = {
@@ -180,10 +212,12 @@ export default function Layout() {
     try {
       const response = await fetch('http://localhost:8000/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('atlas-token')}`
+        },
         body: JSON.stringify({
           message: content,
-          user_id: 'demo_user',
           conversation_history: currentMessages.map(m => ({
             role: m.role,
             content: m.content
@@ -215,7 +249,11 @@ export default function Layout() {
 
   const fetchMemories = async () => {
     try {
-      const response = await fetch('http://localhost:8000/memory/active?user_id=demo_user')
+      const response = await fetch('http://localhost:8000/memory/active', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('atlas-token')}`
+        }
+      })
       const data = await response.json()
       setMemories(data.memories || [])
     } catch (error) {
@@ -226,6 +264,35 @@ export default function Layout() {
   const handleSelectChat = (chatId) => {
     // Simply switch to the selected chat - messages are already stored
     setCurrentChatId(chatId)
+    setShowLanding(false)
+    localStorage.setItem('atlas_active_conversation', 'true') // Mark as active
+  }
+
+  const handleDeleteChat = async (chatId) => {
+    try {
+      // Delete from database
+      await fetch('http://localhost:8000/conversation/delete', {
+        method: 'DELETE',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('atlas-token')}`
+        }
+      })
+      
+      // Remove from local state
+      setChats(prev => prev.filter(chat => chat.id !== chatId))
+      
+      // If deleted chat was current, show landing page and clear active flag
+      if (chatId === currentChatId) {
+        setCurrentChatId(null)
+        setShowLanding(true)
+        localStorage.removeItem('atlas_active_conversation') // Clear active flag
+      }
+      
+      console.log('[Layout] Chat deleted:', chatId)
+    } catch (error) {
+      console.error('[Layout] Failed to delete chat:', error)
+    }
   }
 
   if (isLoadingHistory) {
@@ -257,6 +324,7 @@ export default function Layout() {
           chats={chats}
           currentChatId={currentChatId}
           onSelectChat={handleSelectChat}
+          onDeleteChat={handleDeleteChat}
           onNewChat={handleNewChat}
           isOpen={showHistory}
           onClose={() => setShowHistory(false)}

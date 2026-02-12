@@ -2,10 +2,20 @@
 Direct test without .env caching
 """
 from openai import OpenAI
+import os
+from dotenv import load_dotenv
 
-# Your OpenRouter credentials
-API_KEY = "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"
-MODEL = "openai/gpt-4o-mini"
+# Load environment variables
+load_dotenv()
+
+# Your OpenRouter credentials from environment
+API_KEY = os.getenv("OPENROUTER_API_KEY")
+MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
+
+if not API_KEY:
+    print("❌ ERROR: OPENROUTER_API_KEY not found in .env file")
+    print("Please add your API key to backend/.env")
+    exit(1)
 
 print("=" * 60)
 print("Testing OpenRouter API - Direct Test")

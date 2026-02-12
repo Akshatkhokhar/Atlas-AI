@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, MessageSquare } from './Icons'
+import { X, MessageSquare, Trash2 } from './Icons'
 
-export default function ChatHistory({ chats, currentChatId, onSelectChat, onNewChat, isOpen, onClose }) {
+export default function ChatHistory({ chats, currentChatId, onSelectChat, onDeleteChat, onNewChat, isOpen, onClose }) {
   return (
     <>
       {/* Mobile Overlay */}
@@ -43,43 +43,61 @@ export default function ChatHistory({ chats, currentChatId, onSelectChat, onNewC
           ) : (
             <div className="space-y-1">
               {chats.map((chat) => (
-                <button
+                <div
                   key={chat.id}
-                  onClick={() => {
-                    onSelectChat(chat.id)
-                    // Only close on mobile (below lg breakpoint)
-                    if (window.innerWidth < 1024) {
-                      onClose()
-                    }
-                  }}
-                  className={`w-full text-left p-3 rounded-lg transition-all ${
+                  className={`group relative rounded-lg transition-all ${
                     chat.id === currentChatId
                       ? 'bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 shadow-sm'
                       : 'hover:bg-gray-50 dark:hover:bg-dark-bg border-2 border-transparent'
                   }`}
                 >
-                  <div className="flex items-start gap-2">
-                    <MessageSquare className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                      chat.id === currentChatId 
-                        ? 'text-purple-600 dark:text-purple-400' 
-                        : 'text-gray-400 dark:text-dark-muted'
-                    }`} />
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-medium truncate ${
-                        chat.id === currentChatId
-                          ? 'text-purple-900 dark:text-purple-200'
-                          : 'text-gray-900 dark:text-dark-text'
-                      }`}>
-                        {chat.title}
-                      </p>
-                      {chat.preview && (
-                        <p className="text-xs text-gray-500 dark:text-dark-muted truncate mt-0.5">
-                          {chat.preview}
+                  <button
+                    onClick={() => {
+                      onSelectChat(chat.id)
+                      // Only close on mobile (below lg breakpoint)
+                      if (window.innerWidth < 1024) {
+                        onClose()
+                      }
+                    }}
+                    className="w-full text-left p-3 pr-10"
+                  >
+                    <div className="flex items-start gap-2">
+                      <MessageSquare className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
+                        chat.id === currentChatId 
+                          ? 'text-purple-600 dark:text-purple-400' 
+                          : 'text-gray-400 dark:text-dark-muted'
+                      }`} />
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-sm font-medium truncate ${
+                          chat.id === currentChatId
+                            ? 'text-purple-900 dark:text-purple-200'
+                            : 'text-gray-900 dark:text-dark-text'
+                        }`}>
+                          {chat.title}
                         </p>
-                      )}
+                        {chat.preview && (
+                          <p className="text-xs text-gray-500 dark:text-dark-muted truncate mt-0.5">
+                            {chat.preview}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                  
+                  {/* Delete Button */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (window.confirm('Delete this conversation?')) {
+                        onDeleteChat(chat.id)
+                      }
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 rounded transition-all"
+                    title="Delete conversation"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
+                  </button>
+                </div>
               ))}
             </div>
           )}

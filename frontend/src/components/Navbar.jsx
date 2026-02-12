@@ -1,5 +1,6 @@
 import { Menu, Plus, Brain, MessageSquare } from './Icons'
 import ThemeToggle from './ThemeToggle'
+import ProfileDropdown from './ProfileDropdown'
 
 export default function Navbar({ onToggleHistory, onToggleMemory, onNewChat, showHistory, showMemory }) {
   return (
@@ -62,7 +63,7 @@ export default function Navbar({ onToggleHistory, onToggleMemory, onNewChat, sho
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         {/* Memory toggle - Mobile */}
         <button
           onClick={onToggleMemory}
@@ -73,6 +74,9 @@ export default function Navbar({ onToggleHistory, onToggleMemory, onNewChat, sho
 
         {/* Theme Toggle */}
         <ThemeToggle />
+
+        {/* Profile Dropdown */}
+        <ProfileDropdown />
       </div>
     </nav>
   )

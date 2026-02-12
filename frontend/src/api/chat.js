@@ -1,15 +1,22 @@
+import { getToken } from './auth'
+
 const API_BASE_URL = 'http://localhost:8000'
+
+function getAuthHeaders() {
+  const token = getToken()
+  return {
+    'Content-Type': 'application/json',
+    ...(token && { 'Authorization': `Bearer ${token}` })
+  }
+}
 
 export async function sendMessage(message, conversationHistory = []) {
   try {
     const response = await fetch(`${API_BASE_URL}/chat`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
         message: message,
-        user_id: "demo_user",
         conversation_history: conversationHistory
       }),
     })
@@ -34,17 +41,15 @@ export async function sendMessage(message, conversationHistory = []) {
   }
 }
 
-export async function getConversationHistory(userId = "demo_user") {
+export async function getConversationHistory() {
   try {
-    console.log('[API] Fetching conversation history for:', userId)
-    const url = `${API_BASE_URL}/conversation/history?user_id=${userId}`
+    console.log('[API] Fetching conversation history')
+    const url = `${API_BASE_URL}/conversation/history`
     console.log('[API] URL:', url)
     
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
     })
 
     console.log('[API] Response status:', response.status)

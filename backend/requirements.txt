@@ -14,6 +14,10 @@ requests
 # Data validation
 pydantic
 
+# Authentication
+pyjwt
+bcrypt
+
 # Property-based testing
 hypothesis
 

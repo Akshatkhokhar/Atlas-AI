@@ -1,12 +1,20 @@
+import { getToken } from './auth'
+
 const API_BASE_URL = 'http://localhost:8000'
 
-export async function getActiveMemories(userId = 'demo_user') {
+function getAuthHeaders() {
+  const token = getToken()
+  return {
+    'Content-Type': 'application/json',
+    ...(token && { 'Authorization': `Bearer ${token}` })
+  }
+}
+
+export async function getActiveMemories() {
   try {
-    const response = await fetch(`${API_BASE_URL}/memory/active?user_id=${userId}`, {
+    const response = await fetch(`${API_BASE_URL}/memory/active`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: getAuthHeaders(),
     })
 
     if (!response.ok) {
