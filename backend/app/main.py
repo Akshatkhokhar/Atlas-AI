@@ -1,4 +1,3 @@
-# app/main.py
 from typing import List, Optional
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,12 +22,10 @@ from app.middleware.optional_auth import get_current_user_optional
 from app.config import config
 from app.utils.logger import setup_logger
 
-# Set up logging
 logger = setup_logger("main")
 
 app = FastAPI()
 
-# Add CORS middleware to allow frontend connections
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -47,29 +44,25 @@ app.add_middleware(
     max_age=3600,
 )
 
-# Initialize services (will be set on startup)
 llm_client = None
 memory_service = None
 conflict_resolution_service = None
 storage_service = None
 retrieval_service = None
 response_generation_service = None
-use_mock_mode = False  # Flag to use mock responses
+use_mock_mode = False
 
 
 @app.on_event("startup")
 async def startup_event():
-    """Initialize services on startup and validate configuration."""
     global llm_client, memory_service, conflict_resolution_service, storage_service, retrieval_service, response_generation_service, use_mock_mode
     
     logger.info("Starting Atlas AI...")
     
-    # Validate configuration
     try:
         config.validate()
         logger.info("Configuration validated successfully")
         
-        # Initialize services
         llm_client = LLMClient(api_key=config.OPENROUTER_API_KEY, model=config.OPENROUTER_MODEL)
         memory_service = MemoryExtractionService(llm_client=llm_client)
         conflict_resolution_service = ConflictResolutionService(llm_client=llm_client)
@@ -83,16 +76,13 @@ async def startup_event():
         logger.warning(f"Configuration error: {str(e)}")
         logger.warning("Starting in MOCK MODE - responses will be simulated")
         
-        # Initialize mock service
         response_generation_service = MockResponseService()
         use_mock_mode = True
         logger.info("Mock response service initialized")
 
 
-
 @app.get("/health")
 def health_check():
-    """Health check endpoint that verifies database connectivity."""
     try:
         users_col.find_one()
         return {"status": "healthy", "database": "connected"}

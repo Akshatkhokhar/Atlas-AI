@@ -9,19 +9,13 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
   const [error, setError] = useState(null)
   const [isLoadingHistory, setIsLoadingHistory] = useState(true)
 
-  // Load conversation history on mount
   useEffect(() => {
     const loadHistory = async () => {
       try {
-        console.log('[ChatContainer] Loading conversation history...')
         setIsLoadingHistory(true)
         const history = await getConversationHistory("demo_user")
         
-        console.log('[ChatContainer] History received:', history)
-        console.log('[ChatContainer] Turns count:', history.turns?.length || 0)
-        
         if (history.turns && history.turns.length > 0) {
-          // Convert database turns to message format
           const loadedMessages = history.turns.map((turn, index) => ({
             id: turn.id || index,
             role: turn.role,
@@ -29,11 +23,8 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
             memoryUsed: turn.memories_used || [],
             memoriesExtracted: turn.memories_extracted || 0
           }))
-          console.log('[ChatContainer] Setting messages:', loadedMessages.length)
           setMessages(loadedMessages)
         } else {
-          console.log('[ChatContainer] No history found, showing welcome message')
-          // No history, show welcome message
           setMessages([
             {
               id: 1,
@@ -43,8 +34,6 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
           ])
         }
       } catch (err) {
-        console.error('[ChatContainer] Failed to load conversation history:', err)
-        // Show welcome message on error
         setMessages([
           {
             id: 1,
@@ -54,7 +43,6 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
         ])
       } finally {
         setIsLoadingHistory(false)
-        console.log('[ChatContainer] History loading complete')
       }
     }
 
@@ -62,10 +50,8 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
   }, [])
 
   const handleSendMessage = async (content) => {
-    // Clear any previous errors
     setError(null)
 
-    // Add user message
     const userMessage = {
       id: Date.now(),
       role: 'user',
@@ -76,10 +62,8 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
     setIsLoading(true)
 
     try {
-      // Call backend API (runs all 5 phases)
       const response = await sendMessage(content)
       
-      // Add assistant response
       const assistantMessage = {
         id: Date.now() + 1,
         role: 'assistant',
@@ -90,15 +74,12 @@ export default function ChatContainer({ demoMode, onMessageSent }) {
       
       setMessages(prev => [...prev, assistantMessage])
       
-      // Trigger memory refresh in parent
       if (onMessageSent) {
         onMessageSent()
       }
     } catch (err) {
-      // Handle API errors
       setError(err.message || 'Failed to send message. Please try again.')
       
-      // Add error message to chat
       const errorMessage = {
         id: Date.now() + 1,
         role: 'assistant',

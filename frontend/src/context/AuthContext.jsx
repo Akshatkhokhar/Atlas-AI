@@ -9,7 +9,6 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check for existing auth on mount
     const savedToken = getToken()
     const savedUser = getUser()
     
